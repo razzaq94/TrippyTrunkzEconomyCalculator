@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Trippy Trunkz – Peanut Economy Simulator (HTML)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+  :root { --bg:#0f1220; --panel:#171b2e; --ink:#e6e9ff; --muted:#9aa3c7; --accent:#7b94ff; --ok:#7CF29A; --bad:#ff7b9c; --grid:rgba(255,255,255,.08); }
+  *{box-sizing:border-box} body{margin:0;font:14px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,Arial;background:var(--bg);color:var(--ink)}
+  h1{font-size:24px;margin:0} h2{font-size:16px;margin:0 0 10px;color:var(--muted);font-weight:600;letter-spacing:.3px}
+  .wrap{max-width:1200px;margin:0 auto;padding:24px}
+  .top{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+  .row{display:grid;grid-template-columns:repeat(12,1fr);gap:12px}
+  .card{background:var(--panel);border:1px solid var(--grid);border-radius:14px;padding:14px}
+  .kpi{font-size:22px;font-weight:700;margin-top:6px}
+  .ok{color:var(--ok)} .bad{color:var(--bad)} .muted{color:var(--muted)}
+  label{display:block;font-size:12px;color:var(--muted);margin-bottom:6px}
+  input,button,select,textarea{border-radius:10px;border:1px solid var(--grid);background:#0e1224;color:var(--ink);padding:9px 10px;width:100%}
+  button{background:#1f2450;cursor:pointer} button:hover{background:#262b5e}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+  .grid-4{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+  .pill{display:inline-block;padding:6px 10px;border:1px solid var(--grid);border-radius:999px;background:#111532;margin-left:10px}
+  table{width:100%;border-collapse:collapse} th,td{padding:8px;border-bottom:1px solid var(--grid);text-align:left}
+  .small{font-size:12px}
+  canvas{background:transparent}
+  .chart{position:relative;width:100%}
+  .chart-lg{height:260px}
+  .chart-md{height:200px}
+  .chart-sm{height:170px}
+  .chart canvas{position:absolute;inset:0;width:100%!important;height:100%!important;display:block}
+  .flow-in label{color:var(--ok)}
+  .flow-in input,.flow-in select,.flow-in textarea{border-color:rgba(124,242,154,.45)}
+  .flow-out label{color:var(--bad)}
+  .flow-out input,.flow-out select,.flow-out textarea{border-color:rgba(255,123,156,.55)}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <h1>Trippy Trunkz – Peanut Economy Simulator <span class="pill">HTML</span></h1>
+    <div class="grid-4" style="width:480px">
+      <div class="flow-out">
+        <label>Days</label>
+        <input id="days" type="number" value="30" min="1"/>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button id="exportBtn">Export JSON</button>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <input id="importFile" type="file" accept="application/json"/>
+      </div>
+      <div>
+        <label>&nbsp;</label>
+        <button id="resetBtn">Reset Defaults</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="row">
+    <div class="card" style="grid-column:span 3">
+      <h2>Daily Peanuts (Gameplay)</h2>
+      <div id="kpiGameplay" class="kpi">—</div>
+    </div>
+    <div class="card" style="grid-column:span 3">
+      <h2>Daily Peanuts (Login + Ads)</h2>
+      <div id="kpiMeta" class="kpi">—</div>
+    </div>
+    <div class="card" style="grid-column:span 3">
+      <h2>Net / Day (In − Out)</h2>
+      <div id="kpiNet" class="kpi">—</div>
+    </div>
+    <div class="card" style="grid-column:span 3">
+      <h2>Days to Complete Skill Tree</h2>
+      <div id="kpiDaysToFinish" class="kpi">—</div>
+    </div>
+  </div>
+
+  <!-- Charts -->
+  <div class="row" style="margin-top:12px">
+    <div class="card" style="grid-column:span 8">
+      <h2>Projection (Cumulative)</h2>
+      <div class="chart chart-lg">
+        <canvas id="cumLine"></canvas>
+      </div>
+    </div>
+    <div class="card" style="grid-column:span 4">
+      <h2>Daily Sources vs Sinks</h2>
+      <div class="grid-2">
+        <div class="chart chart-md"><canvas id="pieSources"></canvas></div>
+        <div class="chart chart-md"><canvas id="pieSinks"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Controls -->
+  <div class="row" style="margin-top:12px">
+    <div class="card flow-in" style="grid-column:span 12">
+      <h2>Gameplay Cadence</h2>
+      <div class="grid-4">
+        <div><label>Avg Waves per Run</label><input id="avgWavesPerRun" type="number" min="1" max="20" value="5"/></div>
+        <div><label>Runs / Day (Regen)</label><input id="runsPerDayBase" type="number" min="0" max="50" value="14"/></div>
+        <div><label>Runs / Day (Ad Energy)</label><input id="runsPerDayAds" type="number" min="0" max="20" value="3"/></div>
+        <div><label>Runs / Day (Peanut Refills)</label><input id="runsPerDayRefill" type="number" min="0" max="30" value="6"/></div>
+      </div>
+    </div>
+
+    <div class="card flow-in" style="grid-column:span 12">
+      <h2>Wave Reward Ranges (Peanuts / Wave)</h2>
+      <table id="waveTable" class="flow-in">
+        <thead><tr><th>Label</th><th>From</th><th>To</th><th>Peanuts / Wave</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <div class="small muted">Tip: these are used to estimate average peanuts per run (mid-game representative).</div>
+    </div>
+
+    <div class="card flow-in" style="grid-column:span 12">
+      <h2>Performance & Ad Multipliers</h2>
+      <div class="grid-4">
+        <div><label>Boss Bonus % (waves 10,20... when applicable)</label><input id="bossBonusPct" type="number" min="0" max="200" value="50"/></div>
+        <div><label>No-Hit Bonus (per run)</label><input id="noHitBonus" type="number" min="0" max="500" value="15"/></div>
+        <div><label>Combo Bonus (+/5 kills, EV)</label><input id="comboBonusPer5" type="number" min="0" max="10" value="1"/></div>
+        <div><label>Post-Run x2 Adoption Chance (0..1)</label><input id="postRunChance" type="number" min="0" max="1" step="0.05" value="0.3"/></div>
+      </div>
+      <div class="grid-4" style="margin-top:10px">
+        <div><label>Dash Bonus / Wave</label><input id="dashBonusPerWave" type="number" min="0" max="200" value="10"/></div>
+        <div><label>Avg Dash Waves Skipped</label><input id="dashWavesSkippedAvg" type="number" min="0" max="10" value="0"/></div>
+      </div>
+    </div>
+
+    <div class="card flow-in" style="grid-column:span 12">
+      <h2>Daily Login (Peanuts-Only, 7-day loop)</h2>
+      <div class="grid-4 flow-in" id="dailyInputs"></div>
+      <div class="small muted" id="dailyAvgHint"></div>
+    </div>
+
+    <div class="card flow-in" style="grid-column:span 12">
+      <h2>Ad Rewards (Direct Peanuts)</h2>
+      <div class="grid-4">
+        <div><label>Peanuts per Ad</label><input id="adsPeanutsPerWatch" type="number" min="0" max="500" value="50"/></div>
+        <div><label>Max Ads / Day</label><input id="adsPeanutsMaxPerDay" type="number" min="0" max="50" value="5"/></div>
+      </div>
+    </div>
+
+    <div class="card" style="grid-column:span 12">
+      <h2>Energy & Session Control</h2>
+      <div class="grid-4">
+        <div><label>Energy per Run</label><input id="energyPerRun" type="number" min="1" value="5"/></div>
+        <div><label>Ad Energy (+ per ad)</label><input id="adEnergyPerWatch" type="number" min="0" max="20" value="5"/></div>
+        <div><label>Ad Energy Max / Day</label><input id="adEnergyMaxPerDay" type="number" min="0" max="50" value="3"/></div>
+        <div><label>Peanut Refill: Energy Amount</label><input id="peanutRefillEnergy" type="number" min="0" max="200" value="30"/></div>
+      </div>
+      <div class="grid-4" style="margin-top:10px">
+        <div class="flow-out"><label>Peanut Refill: Cost (Peanuts)</label><input id="peanutRefillCost" type="number" min="0" max="100000" value="1200"/></div>
+        <div class="flow-out"><label>Avg Peanut Refills / Day</label><input id="energySpendRatePerDay" type="number" min="0" max="10" step="0.1" value="1"/></div>
+      </div>
+    </div>
+
+    <div class="card flow-out" style="grid-column:span 12">
+      <h2>Targets & Sinks</h2>
+      <div class="grid-4">
+        <div><label>Skill Tree Total Cost (Peanuts)</label><input id="skillTreeTotalCost" type="number" min="1000" max="200000" value="28000"/></div>
+        <div><label>Character Budget (Monthly)</label><input id="characterBudgetMonthly" type="number" min="0" max="200000" value="12000"/></div>
+        <div><label>Revive Cost (Peanuts)</label><input id="reviveCost" type="number" min="0" max="100000" value="250"/></div>
+        <div><label>Avg Revives / Day</label><input id="revivesPerDayAvg" type="number" min="0" max="20" step="0.1" value="0"/></div>
+      </div>
+      <div class="grid-4" style="margin-top:10px">
+        <div class="small muted" id="sinkSkill"></div>
+        <div class="small muted" id="sinkChar"></div>
+        <div class="small muted" id="sinkRevive"></div>
+        <div class="small muted" id="sinkTotal"></div>
+      </div>
+    </div>
+
+    <div class="card" style="grid-column:span 12">
+      <h2>Daily Net Peanuts</h2>
+      <div class="chart chart-sm">
+        <canvas id="barDaily"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="small muted" style="margin-top:8px">
+    Tip: tweak wave rewards, runs/day, ad limits, daily peanuts, energy refill, revives, and targets. Export a JSON config and re-import anytime.
+  </div>
+</div>
+
+<script>
+/* ---------- Defaults ---------- */
+const DEFAULT_DAILY = [100,150,200,250,300,400,800];
+let waveRanges = [
+  { label:"W1–5", from:1, to:5, peanuts:5 },
+  { label:"W6–10", from:6, to:10, peanuts:10 },
+  { label:"W11–20", from:11, to:20, peanuts:15 },
+  { label:"W21–40", from:21, to:40, peanuts:22 },
+  { label:"W41–60", from:41, to:60, peanuts:32 },
+  { label:"W61+", from:61, to:999, peanuts:45 },
+];
+
+/* ---------- DOM helpers ---------- */
+const $ = id => document.getElementById(id);
+const fmt = n => Math.round(n).toLocaleString();
+
+/* ---------- Build wave table ---------- */
+const waveTbody = $("waveTable").querySelector("tbody");
+function renderWaveTable(){
+  waveTbody.innerHTML = "";
+  waveRanges.forEach((r, idx) => {
+    const tr = document.createElement("tr");
+    tr.innerHTML = `
+      <td><input data-idx="${idx}" data-k="label" value="${r.label}"/></td>
+      <td><input type="number" min="1" data-idx="${idx}" data-k="from" value="${r.from}"/></td>
+      <td><input type="number" min="${r.from}" data-idx="${idx}" data-k="to" value="${r.to}"/></td>
+      <td><input type="number" min="0" data-idx="${idx}" data-k="peanuts" value="${r.peanuts}"/></td>
+    `;
+    waveTbody.appendChild(tr);
+  });
+}
+renderWaveTable();
+waveTbody.addEventListener("input", (e)=>{
+  const t = e.target;
+  const idx = +t.dataset.idx, k = t.dataset.k;
+  if (k === "label") waveRanges[idx].label = t.value;
+  else waveRanges[idx][k] = +t.value;
+  recalc();
+});
+
+/* ---------- Daily login inputs ---------- */
+const dailyInputsWrap = $("dailyInputs");
+let dailyPeanuts = DEFAULT_DAILY.slice();
+function renderDaily(){
+  dailyInputsWrap.innerHTML = "";
+  dailyPeanuts.forEach((val, i)=>{
+    const box = document.createElement("div");
+    box.innerHTML = `<label>Day ${i+1}</label><input type="number" min="0" max="5000" value="${val}" data-i="${i}" />`;
+    dailyInputsWrap.appendChild(box);
+  });
+}
+renderDaily();
+dailyInputsWrap.addEventListener("input", (e)=>{
+  const t=e.target; if(!t.dataset.i) return;
+  dailyPeanuts[+t.dataset.i] = +t.value;
+  recalc();
+});
+
+/* ---------- Inputs bind ---------- */
+const ids = [
+  "days","avgWavesPerRun","runsPerDayBase","runsPerDayAds","runsPerDayRefill",
+  "bossBonusPct","noHitBonus","comboBonusPer5","postRunChance",
+  "dashBonusPerWave","dashWavesSkippedAvg",
+  "adsPeanutsPerWatch","adsPeanutsMaxPerDay",
+  "energyPerRun","adEnergyPerWatch","adEnergyMaxPerDay","peanutRefillEnergy","peanutRefillCost","energySpendRatePerDay",
+  "skillTreeTotalCost","characterBudgetMonthly","reviveCost","revivesPerDayAvg"
+];
+const S = {};
+ids.forEach(id=>{
+  S[id] = $(id);
+  S[id].addEventListener("input", recalc);
+});
+
+/* ---------- Charts ---------- */
+let lineChart, pieSources, pieSinks, barDaily;
+function makeCharts(){
+  lineChart = new Chart($("cumLine").getContext("2d"), {
+    type: "line",
+    data: { labels: [], datasets: [
+      { label:"Cumulative In", data: [], borderColor:"#7CF29A", backgroundColor:"transparent" },
+      { label:"Cumulative Out", data: [], borderColor:"#ff7b9c", backgroundColor:"transparent" },
+      { label:"Cumulative Net", data: [], borderColor:"#7b94ff", backgroundColor:"transparent" },
+    ]},
+    options: { responsive:true, maintainAspectRatio:false, plugins: {legend:{labels:{color:'#e6e9ff'}}, tooltip:{mode:'index'}},
+      scales:{ x:{ticks:{color:'#9aa3c7'}, grid:{color:'rgba(255,255,255,.06)'}}, y:{ticks:{color:'#9aa3c7'}, grid:{color:'rgba(255,255,255,.06)'}}}
+    }
+  });
+  pieSources = new Chart($("pieSources").getContext("2d"), {
+    type: "pie",
+    data: { labels:["Gameplay","Daily Login","Ads (Peanuts)"], datasets:[{ data:[0,0,0], backgroundColor:["#7b94ff","#7CF29A","#facc15"] }]},
+    options: { plugins:{legend:{labels:{color:'#e6e9ff'}}} }
+  });
+  pieSinks = new Chart($("pieSinks").getContext("2d"), {
+    type: "pie",
+    data: { labels:["Energy Refills","Skill Tree Progress","Characters (avg/day)","Revives"], datasets:[{ data:[0,0,0,0], backgroundColor:["#ff7b9c","#f59e0b","#22c55e","#a78bfa"] }]},
+    options: { plugins:{legend:{labels:{color:'#e6e9ff'}}} }
+  });
+  barDaily = new Chart($("barDaily").getContext("2d"), {
+    type:"bar",
+    data:{ labels:["Today"], datasets:[
+      { label:"In", data:[0], backgroundColor:"#7CF29A" },
+      { label:"Out", data:[0], backgroundColor:"#ff7b9c" }
+    ]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{legend:{labels:{color:'#e6e9ff'}}},
+      scales:{ x:{ticks:{color:'#9aa3c7'}, grid:{display:false}}, y:{ticks:{color:'#9aa3c7'}, grid:{color:'rgba(255,255,255,.06)'}}}
+    }
+  });
+}
+makeCharts();
+
+/* ---------- Core calc ---------- */
+function peanutsForWave(w){
+  const r = waveRanges.find(r => w>=r.from && w<=r.to) || waveRanges[waveRanges.length-1];
+  return r.peanuts;
+}
+
+function recalc(){
+  const days = +S.days.value;
+  const avgWavesPerRun = +S.avgWavesPerRun.value;
+  const runsPerDay = (+S.runsPerDayBase.value) + (+S.runsPerDayAds.value) + (+S.runsPerDayRefill.value);
+  const bossBonusPct = +S.bossBonusPct.value;
+  const noHitBonus = +S.noHitBonus.value;
+  const comboBonusPer5 = +S.comboBonusPer5.value;
+  const postRunChance = +S.postRunChance.value;
+  const dashBonusPerWave = +S.dashBonusPerWave.value;
+  const dashWavesSkippedAvg = +S.dashWavesSkippedAvg.value;
+
+  const adsPeanutsPerWatch = +S.adsPeanutsPerWatch.value;
+  const adsPeanutsMaxPerDay = +S.adsPeanutsMaxPerDay.value;
+
+  const peanutRefillCost = +S.peanutRefillCost.value;
+  const energySpendRatePerDay = +S.energySpendRatePerDay.value;
+
+  const skillTreeTotalCost = +S.skillTreeTotalCost.value;
+  const characterBudgetMonthly = +S.characterBudgetMonthly.value;
+  const reviveCost = +S.reviveCost.value;
+  const revivesPerDayAvg = +S.revivesPerDayAvg.value;
+
+  // Daily login avg:
+  const dailyAvg = dailyPeanuts.reduce((a,b)=>a+b,0)/dailyPeanuts.length;
+  $("dailyAvgHint").textContent = `Weekly Avg: ${fmt(dailyAvg)} peanuts/day (averaged)`;
+
+  // Avg peanuts per run (mid-game representative at wave 20, approximate)
+  let perRun = 0;
+  for(let w=1; w<=avgWavesPerRun; w++){ perRun += peanutsForWave(20); }
+  // boss bonus if waves align (simple approx)
+  if (avgWavesPerRun % 10 === 0) perRun *= (1 + bossBonusPct/100);
+  // performance bonuses (EV)
+  perRun += noHitBonus * 0.3; // assume 30% no-hit rate
+  perRun += Math.floor(avgWavesPerRun/5) * comboBonusPer5 * 0.7; // 70% uptime
+  perRun += dashWavesSkippedAvg * dashBonusPerWave; // dash peanuts
+  // post-run x2 adoption EV
+  perRun *= (1 + postRunChance);
+
+  const gameplayPeanutsPerDay = perRun * runsPerDay;
+  const adsPeanutsPerDay = adsPeanutsPerWatch * adsPeanutsMaxPerDay;
+
+  // Sinks per day
+  const peanutEnergySpendPerDay = peanutRefillCost * energySpendRatePerDay;
+  const skillTreeSpendPerDay = skillTreeTotalCost / days;
+  const characterSpendPerDay = characterBudgetMonthly / 30;
+  const reviveSpendPerDay = reviveCost * revivesPerDayAvg;
+
+  const totalInPerDay = gameplayPeanutsPerDay + dailyAvg + adsPeanutsPerDay;
+  const totalOutPerDay = peanutEnergySpendPerDay + skillTreeSpendPerDay + characterSpendPerDay + reviveSpendPerDay;
+
+  // KPIs
+  $("kpiGameplay").textContent = fmt(gameplayPeanutsPerDay);
+  $("kpiMeta").textContent = fmt(dailyAvg + adsPeanutsPerDay);
+  const net = totalInPerDay - totalOutPerDay;
+  $("kpiNet").textContent = fmt(net);
+  $("kpiNet").className = "kpi " + (net >= 0 ? "ok" : "bad");
+
+  const daysToFinish = (skillTreeTotalCost / Math.max(1, net));
+  $("kpiDaysToFinish").textContent = isFinite(daysToFinish) ? daysToFinish.toFixed(1) : "—";
+
+  // sink hints
+  $("sinkSkill").textContent = `Planned Skill Tree Spend / Day: ${fmt(skillTreeSpendPerDay)}`;
+  $("sinkChar").textContent = `Characters Spend / Day: ${fmt(characterSpendPerDay)}`;
+  $("sinkRevive").textContent = `Revive Spend / Day: ${fmt(reviveSpendPerDay)}`;
+  $("sinkTotal").textContent = `Total Sinks / Day: ${fmt(totalOutPerDay)}`;
+
+  // Projection
+  const labels = [], cumIn=[], cumOut=[], cumNet=[];
+  let ci=0, co=0;
+  for(let d=1; d<=days; d++){
+    ci += totalInPerDay; co += totalOutPerDay;
+    labels.push(d);
+    cumIn.push(ci); cumOut.push(co); cumNet.push(ci-co);
+  }
+  lineChart.data.labels = labels;
+  lineChart.data.datasets[0].data = cumIn;
+  lineChart.data.datasets[1].data = cumOut;
+  lineChart.data.datasets[2].data = cumNet;
+  lineChart.update();
+
+  // Pies
+  pieSources.data.datasets[0].data = [gameplayPeanutsPerDay, dailyAvg, adsPeanutsPerDay];
+  pieSources.update();
+  pieSinks.data.datasets[0].data = [peanutEnergySpendPerDay, skillTreeSpendPerDay, characterSpendPerDay, reviveSpendPerDay];
+  pieSinks.update();
+
+  // Bar
+  barDaily.data.datasets[0].data = [totalInPerDay];
+  barDaily.data.datasets[1].data = [totalOutPerDay];
+  barDaily.update();
+}
+recalc();
+
+/* ---------- Export / Import / Reset ---------- */
+$("exportBtn").addEventListener("click", ()=>{
+  const payload = {
+    dailyPeanuts,
+    waveRanges,
+    days:+S.days.value,
+    avgWavesPerRun:+S.avgWavesPerRun.value,
+    runsPerDayBase:+S.runsPerDayBase.value,
+    runsPerDayAds:+S.runsPerDayAds.value,
+    runsPerDayRefill:+S.runsPerDayRefill.value,
+    bossBonusPct:+S.bossBonusPct.value,
+    noHitBonus:+S.noHitBonus.value,
+    comboBonusPer5:+S.comboBonusPer5.value,
+    postRunChance:+S.postRunChance.value,
+    dashBonusPerWave:+S.dashBonusPerWave.value,
+    dashWavesSkippedAvg:+S.dashWavesSkippedAvg.value,
+    adsPeanutsPerWatch:+S.adsPeanutsPerWatch.value,
+    adsPeanutsMaxPerDay:+S.adsPeanutsMaxPerDay.value,
+    energyPerRun:+S.energyPerRun.value,
+    adEnergyPerWatch:+S.adEnergyPerWatch.value,
+    adEnergyMaxPerDay:+S.adEnergyMaxPerDay.value,
+    peanutRefillEnergy:+S.peanutRefillEnergy.value,
+    peanutRefillCost:+S.peanutRefillCost.value,
+    energySpendRatePerDay:+S.energySpendRatePerDay.value,
+    skillTreeTotalCost:+S.skillTreeTotalCost.value,
+    characterBudgetMonthly:+S.characterBudgetMonthly.value,
+    reviveCost:+S.reviveCost.value,
+    revivesPerDayAvg:+S.revivesPerDayAvg.value,
+  };
+  const blob = new Blob([JSON.stringify(payload,null,2)], {type:"application/json"});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "trippy-trunkz-economy.json"; a.click();
+  URL.revokeObjectURL(url);
+});
+
+$("importFile").addEventListener("change", (e)=>{
+  const file = e.target.files[0]; if(!file) return;
+  const rd = new FileReader();
+  rd.onload = () => {
+    try{
+      const data = JSON.parse(rd.result);
+      if (data.waveRanges) { waveRanges = data.waveRanges; renderWaveTable(); }
+      if (data.dailyPeanuts) { dailyPeanuts = data.dailyPeanuts; renderDaily(); }
+      Object.keys(data).forEach(k=>{
+        if (S[k]) S[k].value = data[k];
+      });
+      recalc();
+    }catch(err){ alert("Invalid JSON"); }
+  };
+  rd.readAsText(file);
+});
+
+$("resetBtn").addEventListener("click", ()=>{
+  dailyPeanuts = DEFAULT_DAILY.slice();
+  waveRanges = [
+    { label:"W1–5", from:1, to:5, peanuts:5 },
+    { label:"W6–10", from:6, to:10, peanuts:10 },
+    { label:"W11–20", from:11, to:20, peanuts:15 },
+    { label:"W21–40", from:21, to:40, peanuts:22 },
+    { label:"W41–60", from:41, to:60, peanuts:32 },
+    { label:"W61+", from:61, to:999, peanuts:45 },
+  ];
+  renderWaveTable(); renderDaily();
+  ids.forEach(id => { /* reset to defaults in HTML attributes */ const el=S[id]; el.value=el.getAttribute("value"); });
+  recalc();
+});
+</script>
+</body>
+</html>
+
